@@ -9,3 +9,4 @@ test
 staging.env
 src/generated
 bundle
+dist-perf
