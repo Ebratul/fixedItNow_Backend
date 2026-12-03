@@ -1,5 +1,6 @@
 import { Injectable, NotFoundException } from "@nestjs/common";
 import type { Prisma } from "../generated/prisma/client.js";
+import { publicAreas, searchKeys } from "../locations/locations.js";
 import { PrismaService } from "../prisma/prisma.service.js";
 import { NO_REVIEWS, ratingSummaries, type RatingSummary } from "../reviews/ratings.js";
 import { ELIGIBLE_WORKER } from "./eligibility.js";
@@ -23,6 +24,8 @@ export const cardSelect = {
   headline: true,
   experienceYears: true,
   serviceAreas: true,
+  serviceAreaKeys: true,
+  isSample: true,
   startingPriceBdt: true,
   publishedAt: true,
   services: {
@@ -40,6 +43,8 @@ const profileSelect = {
   experienceYears: true,
   languages: true,
   serviceAreas: true,
+  serviceAreaKeys: true,
+  isSample: true,
   startingPriceBdt: true,
   publishedAt: true,
   updatedAt: true,
@@ -72,6 +77,10 @@ export function toCard(row: CardRow, summary: RatingSummary = NO_REVIEWS) {
     primaryCategory: categories[0] ?? null,
     categories,
     serviceAreas: row.serviceAreas,
+    /** The exact areas the worker chose (division, district or upazila/thana), with display names. */
+    areas: publicAreas(row.serviceAreaKeys),
+    /** A labelled sample listing: the web app shows a "Sample profile" notice, and it cannot be booked. */
+    isSample: row.isSample,
     experienceYears: row.experienceYears,
     startingPriceBdt: row.startingPriceBdt,
     verification: "VERIFIED" as const,
@@ -124,7 +133,7 @@ const ORDERINGS: Record<WorkerSort, Prisma.WorkerProfileOrderByWithRelationInput
  * headline, bio, or an active category name (AND across terms, OR across fields).
  */
 export function buildSearchWhere(
-  query: Pick<SearchQuery, "q" | "category" | "location" | "maxPrice" | "minExperience"> & Partial<Pick<SearchQuery, "minPrice">>,
+  query: Pick<SearchQuery, "q" | "category" | "location" | "maxPrice" | "minExperience"> & Partial<Pick<SearchQuery, "minPrice" | "area">>,
 ): Prisma.WorkerProfileWhereInput {
   const terms = searchTerms(query.q);
   return {
@@ -148,6 +157,8 @@ export function buildSearchWhere(
       services: { some: { category: { isActive: true, OR: [{ slug: query.category }, { parent: { slug: query.category, isActive: true } }] } } },
     }),
     ...(query.location && { serviceAreas: { has: query.location } }),
+    // Exact area (division, district or upazila/thana): workers serving all of it, or a part of it.
+    ...(query.area && { serviceAreaKeys: { hasSome: searchKeys(query.area) } }),
     // Workers with no priced service (quote-only) are excluded by a price bound.
     ...((query.maxPrice !== undefined || query.minPrice !== undefined) && {
       startingPriceBdt: {
@@ -168,17 +179,35 @@ export class WorkersService {
   /** Public search (see buildSearchWhere for the visibility and matching rules). */
   async search(query: SearchQuery) {
     const where = buildSearchWhere(query);
+    const skip = (query.page - 1) * query.pageSize;
+    const page = (w: Prisma.WorkerProfileWhereInput, from: number, take: number) =>
+      take <= 0
+        ? Promise.resolve([] as CardRow[])
+        : this.prisma.workerProfile.findMany({ where: w, orderBy: ORDERINGS[query.sort], skip: from, take, select: cardSelect });
 
-    const [total, rows] = await this.prisma.$transaction([
-      this.prisma.workerProfile.count({ where }),
-      this.prisma.workerProfile.findMany({
-        where,
-        orderBy: ORDERINGS[query.sort],
-        skip: (query.page - 1) * query.pageSize,
-        take: query.pageSize,
-        select: cardSelect,
-      }),
-    ]);
+    let total: number;
+    let rows: CardRow[];
+    if (query.area && query.area.includes("/")) {
+      // Exact matches first: workers in the searched district / thana (or inside it), then the workers who serve a
+      // wider area around it (a whole district or division). The requested sort applies within each group, and the
+      // page is cut across the two groups.
+      const exactKeys = [query.area, `~${query.area}`];
+      const exact: Prisma.WorkerProfileWhereInput = { AND: [where, { serviceAreaKeys: { hasSome: exactKeys } }] };
+      const wider: Prisma.WorkerProfileWhereInput = { AND: [where, { NOT: { serviceAreaKeys: { hasSome: exactKeys } } }] };
+      const [exactCount, widerCount] = await this.prisma.$transaction([
+        this.prisma.workerProfile.count({ where: exact }),
+        this.prisma.workerProfile.count({ where: wider }),
+      ]);
+      total = exactCount + widerCount;
+      const fromExact = await page(exact, skip, Math.min(query.pageSize, exactCount - skip));
+      const fromWider = await page(wider, Math.max(0, skip - exactCount), query.pageSize - fromExact.length);
+      rows = [...fromExact, ...fromWider];
+    } else {
+      [total, rows] = await this.prisma.$transaction([
+        this.prisma.workerProfile.count({ where }),
+        this.prisma.workerProfile.findMany({ where, orderBy: ORDERINGS[query.sort], skip, take: query.pageSize, select: cardSelect }),
+      ]);
+    }
 
     const ratings = await ratingSummaries(this.prisma, rows.map((r) => r.id));
     return {

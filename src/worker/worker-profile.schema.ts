@@ -2,6 +2,7 @@ import { z } from "zod";
 import { DIVISIONS, LANGUAGES, MAX_WORKER_SERVICES } from "../common/constants.js";
 import { FORBIDDEN_TEXT } from "../common/user-text.js";
 import { displayNameSchema } from "../me/customer-profile.schema.js";
+import { AREA_CODE_PATTERN, MAX_SERVICE_AREAS, isAreaCode } from "../locations/locations.js";
 
 const clean = (value: string) => !FORBIDDEN_TEXT.test(value);
 const unique = <T>(items: T[]) => new Set(items).size === items.length;
@@ -46,6 +47,14 @@ const fields = {
     .array(z.enum(DIVISIONS))
     .max(DIVISIONS.length)
     .refine(unique, "Remove duplicates"),
+  /**
+   * Exact areas (src/locations codes: division, district or upazila/thana). When given, they REPLACE the service
+   * areas: the divisions (serviceAreas) are derived from them on save.
+   */
+  serviceAreaCodes: z
+    .array(z.string().regex(AREA_CODE_PATTERN, "Invalid area").refine(isAreaCode, "Unknown area"))
+    .max(MAX_SERVICE_AREAS, `Choose at most ${MAX_SERVICE_AREAS} areas`)
+    .refine(unique, "Remove duplicates"),
   services: z
     .array(serviceInputSchema)
     .max(MAX_WORKER_SERVICES, `Choose at most ${MAX_WORKER_SERVICES} services`)
@@ -67,6 +76,7 @@ export const workerDraftSchema = z.strictObject({
   experienceYears: fields.experienceYears.optional(),
   languages: fields.languages.optional(),
   serviceAreas: fields.serviceAreas.optional(),
+  serviceAreaCodes: fields.serviceAreaCodes.optional(),
   services: fields.services.optional(),
   onboardingStep: z.number().int().min(1).max(5).optional(),
 });

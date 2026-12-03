@@ -7,6 +7,7 @@ import {
 import type { AuthContext } from "../auth/auth.types.js";
 import { unprocessable } from "../bookings/domain-errors.js";
 import { workerProfileSelect } from "../me/me.service.js";
+import { divisionCode, divisionsOf, normalizeAreas, storageKeys } from "../locations/locations.js";
 import { PrismaService } from "../prisma/prisma.service.js";
 import { canPublish } from "../workers/eligibility.js";
 import { newSlug } from "../workers/slug.js";
@@ -31,7 +32,17 @@ export class WorkerProfileService {
    * first save. Verification fields are not writable here.
    */
   async saveDraft(auth: AuthContext, input: WorkerDraftInput) {
-    const { services, ...scalars } = input;
+    const { services, serviceAreaCodes, ...rest } = input;
+    // Exact areas replace the service areas: divisions are derived from them. A client that still sends only
+    // divisions gets whole-division areas.
+    const scalars = {
+      ...rest,
+      ...(serviceAreaCodes !== undefined
+        ? { serviceAreas: divisionsOf(normalizeAreas(serviceAreaCodes)), serviceAreaKeys: storageKeys(serviceAreaCodes) }
+        : rest.serviceAreas !== undefined
+          ? { serviceAreaKeys: storageKeys(rest.serviceAreas.map(divisionCode)) }
+          : {}),
+    };
 
     const categories = services
       ? await this.resolveCategories(services.map((s) => s.categorySlug))

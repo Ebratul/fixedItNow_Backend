@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
+import { codeForPlaceName, divisionsOf, storageKeys } from "../locations/locations.js";
 import type { PrismaClient } from "../generated/prisma/client.js";
 import type { BookingStatus } from "../generated/prisma/enums.js";
 import { DEMO_EMAIL_DOMAIN, DEMO_PROFILES, DEMO_ROLE_KEY } from "./demo.config.js";
@@ -167,7 +168,15 @@ export async function seedDemo(db: Db, options: { now?: Date } = {}): Promise<De
       profile = await db.workerProfile.create({
         data: {
           userId: id(w.key), onboardingStatus: "SUBMITTED", onboardingStep: 5, displayName: w.name,
-          headline: w.headline, bio: w.bio, experienceYears: w.years, languages: ["Bangla", "English"], serviceAreas: w.areas,
+          headline: w.headline, bio: w.bio, experienceYears: w.years, languages: ["Bangla", "English"],
+          // Fixture areas are division or district names ("Dhaka", "Gazipur"): store them as exact areas.
+          ...((codes) => ({ serviceAreas: divisionsOf(codes), serviceAreaKeys: storageKeys(codes) }))(
+            w.areas.map((name) => {
+              const code = codeForPlaceName(name);
+              if (!code) throw new Error(`Unknown demo area ${name}`);
+              return code;
+            }),
+          ),
           submittedAt: new Date(now.getTime() - 14 * DAY),
           verificationStatus: w.status,
           ...(verified && { reviewedById: id("admin"), reviewedAt: new Date(now.getTime() - 13 * DAY), slug: w.slug, publishedAt: new Date(now.getTime() - 13 * DAY) }),

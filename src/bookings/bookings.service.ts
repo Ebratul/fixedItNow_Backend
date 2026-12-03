@@ -58,6 +58,7 @@ export class BookingsService {
         userId: true,
         displayName: true,
         serviceAreas: true,
+        isSample: true,
         services: {
           where: { category: { slug: input.categorySlug, isActive: true } },
           select: {
@@ -72,6 +73,8 @@ export class BookingsService {
     // Same answer as the public profile for hidden/unknown workers.
     if (!worker) throw unprocessable("WORKER_UNAVAILABLE", "This professional is not accepting bookings");
     if (worker.userId === auth.userId) throw unprocessable("OWN_PROFILE", "You cannot book yourself");
+    // Labelled sample listings are for browsing only: nobody stands behind them.
+    if (worker.isSample) throw unprocessable("SAMPLE_PROFILE", "This is a sample profile and cannot be booked");
     const service = worker.services[0];
     if (!service) throw unprocessable("SERVICE_NOT_OFFERED", "This professional does not offer that service");
     if (!worker.serviceAreas.includes(input.serviceArea)) {

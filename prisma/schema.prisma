@@ -238,8 +238,14 @@ model WorkerProfile {
   bio             String?
   experienceYears Int?
   languages       String[]
-  /// Bangladesh divisions the worker serves.
+  /// Bangladesh divisions the worker serves (whole or in part). Derived from the exact areas when those are set.
   serviceAreas    String[]
+  /// Exact service locations as searchable keys (src/locations): each chosen area's code ("dhaka/dhaka/mirpur-model",
+  /// "dhaka/gazipur", "sylhet") plus "~" + each of its ancestors ("~dhaka/dhaka", "~dhaka"). A search for area L
+  /// matches when the keys contain L, an ancestor of L, or "~L" (see locations.ts searchKeys).
+  serviceAreaKeys String[] @default([])
+  /// A labelled sample/demo listing (scripts/seed-samples.ts): shown with a "Sample profile" notice, never bookable.
+  isSample        Boolean  @default(false)
   submittedAt     DateTime?
 
   verificationStatus VerificationStatus @default(NOT_SUBMITTED)
@@ -277,6 +283,7 @@ model WorkerProfile {
   @@index([startingPriceBdt])
   @@index([experienceYears])
   @@index([serviceAreas], type: Gin)
+  @@index([serviceAreaKeys], type: Gin)
   @@map("worker_profile")
 }
 

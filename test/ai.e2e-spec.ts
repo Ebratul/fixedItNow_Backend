@@ -160,7 +160,7 @@ describe("AI assistant (main API side)", () => {
         expect(text).not.toContain(secret);
       }
       expect(Object.keys(res.body.recommendations[0].worker).sort()).toEqual(
-        ["categories", "displayName", "experienceYears", "headline", "id", "primaryCategory", "publishedAt", "rating", "reviewCount", "serviceAreas", "slug", "startingPriceBdt", "verification"].sort(),
+        ["areas", "categories", "displayName", "experienceYears", "headline", "id", "isSample", "primaryCategory", "publishedAt", "rating", "reviewCount", "serviceAreas", "slug", "startingPriceBdt", "verification"].sort(),
       );
     });
 

@@ -14,6 +14,8 @@ export const workerProfileSelect = {
   experienceYears: true,
   languages: true,
   serviceAreas: true,
+  /** Searchable keys of the exact areas; the chosen areas are the keys without a leading "~". */
+  serviceAreaKeys: true,
   submittedAt: true,
   verificationStatus: true,
   reviewNote: true,

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { DIVISIONS } from "../common/constants.js";
+import { AREA_CODE_PATTERN, isAreaCode } from "../locations/locations.js";
 
 export const SORTS = ["newest", "experience", "price_asc", "price_desc"] as const;
 export type WorkerSort = (typeof SORTS)[number];
@@ -31,6 +32,11 @@ export const searchQuerySchema = z.object({
     z.string().regex(/^[a-z0-9-]{1,50}$/, "Invalid category").optional(),
   ),
   location: z.preprocess(blankToUndefined, z.enum(DIVISIONS).optional()),
+  /** Exact area code: "dhaka", "dhaka/gazipur" or "dhaka/dhaka/mirpur-model" (src/locations). */
+  area: z.preprocess(
+    blankToUndefined,
+    z.string().regex(AREA_CODE_PATTERN, "Invalid area").refine(isAreaCode, "Unknown area").optional(),
+  ),
   /** Lowest acceptable starting price (৳). Like maxPrice, it leaves out quote-only workers (no price). */
   minPrice: z.preprocess(
     blankToUndefined,

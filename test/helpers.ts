@@ -142,6 +142,8 @@ export async function createTestApp(overrides: Record<string, string> = {}, fake
    */
   async function createWorker(
     opts: Partial<typeof validWorkerProfile> & {
+      /** Exact areas (src/locations codes); they replace serviceAreas. */
+      serviceAreaCodes?: string[];
       stage?: "draft" | "submitted" | "approved" | "published";
       admin?: Awaited<ReturnType<typeof signUpAndLogin>>;
     } = {},

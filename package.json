@@ -41,7 +41,9 @@
     "perf:db:migrate": "DOTENV_CONFIG_PATH=.env.perf prisma migrate deploy",
     "perf:db:seed": "DOTENV_CONFIG_PATH=.env.perf tsx prisma/seed.ts && DOTENV_CONFIG_PATH=.env.perf tsx scripts/demo-seed.ts",
     "perf:build": "tsc -p tsconfig.build.json --outDir dist-perf --tsBuildInfoFile dist-perf/.tsbuildinfo",
-    "perf:start": "DOTENV_CONFIG_PATH=.env.perf node --enable-source-maps dist-perf/main.js"
+    "perf:start": "DOTENV_CONFIG_PATH=.env.perf node --enable-source-maps dist-perf/main.js",
+    "samples:seed": "tsx scripts/seed-samples.ts",
+    "samples:clean": "tsx scripts/clean-samples.ts"
   },
   "dependencies": {
     "@better-auth/prisma-adapter": "^1.7.12",

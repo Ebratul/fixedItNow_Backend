@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { createTestApp, type TestApp } from "./helpers.js";
+import { createTestApp, uniqueEmail, type TestApp } from "./helpers.js";
 
 describe("service categories", () => {
   let t: TestApp;
@@ -151,7 +151,7 @@ describe("public worker directory and search", () => {
         }
       }
       expect(Object.keys(list.body.workers[0]).sort()).toEqual(
-        ["categories", "displayName", "experienceYears", "headline", "id", "primaryCategory", "publishedAt", "rating", "reviewCount", "serviceAreas", "slug", "startingPriceBdt", "verification"].sort(),
+        ["areas", "categories", "displayName", "experienceYears", "headline", "id", "isSample", "primaryCategory", "publishedAt", "rating", "reviewCount", "serviceAreas", "slug", "startingPriceBdt", "verification"].sort(),
       );
     });
 
@@ -205,6 +205,64 @@ describe("public worker directory and search", () => {
         expect(res.body.total, q).toBe(0);
       }
       expect((await search()).body.total).toBe(2); // table intact
+    });
+  });
+
+  describe("exact areas (division, district, upazila / city thana)", () => {
+    beforeEach(async () => {
+      const admin = await t.newAdmin();
+      const mk = (displayName: string, extra: object) => t.createWorker({ admin, displayName, ...extra });
+      await mk("Dina", { serviceAreaCodes: ["dhaka/dhaka/mirpur-model"] });
+      await mk("Emon", { serviceAreaCodes: ["dhaka/gazipur"] });
+      await mk("Faruk", { serviceAreas: ["Dhaka"] }); // a whole division (the older, division-only way)
+      await mk("Gita", { serviceAreaCodes: ["chattogram/chattogram/panchlaish", "sylhet"] });
+    });
+    const sorted = async (qs: string) => names(await search(qs)).sort();
+
+    it("finds workers serving the place itself, a part of it, or a bigger area around it", async () => {
+      expect(await sorted("?area=dhaka/dhaka/mirpur-model")).toEqual(["Dina", "Faruk"]);
+      expect(await sorted("?area=dhaka/dhaka/uttara-east")).toEqual(["Faruk"]);
+      expect(await sorted("?area=dhaka/dhaka")).toEqual(["Dina", "Faruk"]);
+      expect(await sorted("?area=dhaka/gazipur")).toEqual(["Emon", "Faruk"]);
+      expect(await sorted("?area=dhaka")).toEqual(["Dina", "Emon", "Faruk"]);
+      expect(await sorted("?area=chattogram/chattogram/panchlaish")).toEqual(["Gita"]);
+      expect(await sorted("?area=sylhet/sylhet/companiganj")).toEqual(["Gita"]);
+      expect(await sorted("?area=khulna")).toEqual([]);
+    });
+
+    it("lists the workers of the exact place before those who serve a wider area, across pages", async () => {
+      // Faruk serves all of Dhaka division; Dina works in Mirpur Model itself.
+      expect(names(await search("?area=dhaka/dhaka/mirpur-model&sort=newest"))).toEqual(["Dina", "Faruk"]);
+      expect(names(await search("?area=dhaka/dhaka&sort=newest"))).toEqual(["Dina", "Faruk"]);
+      const p1 = await search("?area=dhaka/dhaka&pageSize=1&page=1");
+      const p2 = await search("?area=dhaka/dhaka&pageSize=1&page=2");
+      expect([names(p1), names(p2), p1.body.total, p2.body.totalPages]).toEqual([["Dina"], ["Faruk"], 2, 2]);
+    });
+
+    it("shows the chosen areas on the card and derives the divisions", async () => {
+      const gita = (await search("?q=gita")).body.workers[0];
+      expect(gita.serviceAreas).toEqual(["Chattogram", "Sylhet"]);
+      expect(gita.areas).toEqual([
+        { code: "sylhet", level: "division", name: "Sylhet", bn: "সিলেট" },
+        { code: "chattogram/chattogram/panchlaish", level: "upazila", name: "Panchlaish", bn: "পাঁচলাইশ" },
+      ]);
+      expect(gita.isSample).toBe(false);
+      const faruk = (await search("?q=faruk")).body.workers[0];
+      expect(faruk.areas).toEqual([{ code: "dhaka", level: "division", name: "Dhaka", bn: "ঢাকা" }]);
+    });
+
+    it.each(["area=dhaka/nowhere", "area=Dhaka", "area=a/b/c/d", "area=dhaka//x", `area=${"x".repeat(41)}`])("rejects invalid area: %s", async (qs) => {
+      expect((await search(`?${qs}`)).status).toBe(400);
+    });
+
+    it("validates the areas a worker saves", async () => {
+      const w = await t.signUpAndLogin(uniqueEmail("w"));
+      expect((await w.agent.put(`${t.api}/me/worker-profile`).send({ serviceAreaCodes: ["dhaka/nowhere"] })).status).toBe(400);
+      const ok = await w.agent.put(`${t.api}/me/worker-profile`).send({ serviceAreaCodes: ["dhaka/gazipur", "dhaka", "khulna/khulna"] });
+      expect(ok.status).toBe(200);
+      // "dhaka/gazipur" is inside "dhaka": only the broader area is kept
+      expect(ok.body.profile.serviceAreas).toEqual(["Dhaka", "Khulna"]);
+      expect(ok.body.profile.serviceAreaKeys).toEqual(["dhaka", "khulna/khulna", "~khulna"]);
     });
   });
 

@@ -104,6 +104,15 @@ describe("booking requests", () => {
         expect((await requestBooking(t, w, w, at(t, 3, 10))).body.code).toBe("OWN_PROFILE");
       });
 
+      it("a labelled sample profile cannot be booked", async () => {
+        const w = await bookableWorker(t);
+        await t.prisma.workerProfile.update({ where: { id: w.profileId }, data: { isSample: true } });
+        const res = await requestBooking(t, await customer(t), w, at(t, 3, 10));
+        expect(res.status).toBe(422);
+        expect(res.body.code).toBe("SAMPLE_PROFILE");
+        expect(await t.prisma.booking.count()).toBe(0);
+      });
+
       it("a worker with no working hours cannot be booked", async () => {
         const w = await t.createWorker(); // never set availability
         const c = await customer(t);
