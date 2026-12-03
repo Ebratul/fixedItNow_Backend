@@ -63,7 +63,8 @@ describe("search query schema", () => {
   });
   it("coerces numeric strings and enforces bounds", () => {
     expect(parse({ maxPrice: "500", minExperience: "3", page: "2", pageSize: "48" })).toMatchObject({ success: true, data: { maxPrice: 500, minExperience: 3, page: 2, pageSize: 48 } });
-    for (const bad of [{ maxPrice: "49" }, { maxPrice: "1000001" }, { minExperience: "61" }, { page: "0" }, { pageSize: "49" }, { sort: "id; DROP" }, { location: "Narnia" }]) {
+    expect(parse({ minPrice: "0", maxPrice: "2000" })).toMatchObject({ success: true, data: { minPrice: 0, maxPrice: 2000 } });
+    for (const bad of [{ minPrice: "-1" }, { minPrice: "1000001" }, { maxPrice: "49" }, { maxPrice: "1000001" }, { minExperience: "61" }, { page: "0" }, { pageSize: "49" }, { sort: "id; DROP" }, { location: "Narnia" }]) {
       expect(parse(bad).success, JSON.stringify(bad)).toBe(false);
     }
   });

@@ -229,6 +229,12 @@ describe("public worker directory and search", () => {
       expect(names(await search("?maxPrice=500"))).toEqual(["Alpha"]);
       expect(names(await search("?maxPrice=800&sort=price_asc"))).toEqual(["Alpha", "Bravo"]);
     });
+    it("filters by a price range (minPrice and maxPrice); quote-only workers are excluded by either bound", async () => {
+      expect(names(await search("?minPrice=500"))).toEqual(["Bravo"]);
+      expect(names(await search("?minPrice=200&maxPrice=500"))).toEqual(["Alpha"]);
+      expect(names(await search("?minPrice=0&sort=price_asc"))).toEqual(["Alpha", "Bravo"]);
+      expect(names(await search("?minPrice=900&maxPrice=500"))).toEqual([]);
+    });
     it("filters by minimum experience", async () => {
       expect(names(await search("?minExperience=10&sort=experience"))).toEqual(["Charlie", "Bravo"]);
     });
@@ -243,6 +249,7 @@ describe("public worker directory and search", () => {
 
     it.each([
       "maxPrice=abc", "maxPrice=10", "maxPrice=99999999", "maxPrice=5.5",
+      "minPrice=-1", "minPrice=abc", "minPrice=1000001", "minPrice=2.5",
       "minExperience=-1", "minExperience=99", "location=Atlantis", "location=dhaka",
       "sort=hax", "sort=publishedAt;DROP", "page=0", "page=-1", "page=abc", "page=501",
       "pageSize=0", "pageSize=49", "pageSize=100000", "category=UPPER", "category=a b",

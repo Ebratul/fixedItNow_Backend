@@ -124,7 +124,7 @@ const ORDERINGS: Record<WorkerSort, Prisma.WorkerProfileOrderByWithRelationInput
  * headline, bio, or an active category name (AND across terms, OR across fields).
  */
 export function buildSearchWhere(
-  query: Pick<SearchQuery, "q" | "category" | "location" | "maxPrice" | "minExperience">,
+  query: Pick<SearchQuery, "q" | "category" | "location" | "maxPrice" | "minExperience"> & Partial<Pick<SearchQuery, "minPrice">>,
 ): Prisma.WorkerProfileWhereInput {
   const terms = searchTerms(query.q);
   return {
@@ -148,8 +148,13 @@ export function buildSearchWhere(
       services: { some: { category: { isActive: true, OR: [{ slug: query.category }, { parent: { slug: query.category, isActive: true } }] } } },
     }),
     ...(query.location && { serviceAreas: { has: query.location } }),
-    // Workers with no priced service (quote-only) are excluded by a price cap.
-    ...(query.maxPrice !== undefined && { startingPriceBdt: { lte: query.maxPrice } }),
+    // Workers with no priced service (quote-only) are excluded by a price bound.
+    ...((query.maxPrice !== undefined || query.minPrice !== undefined) && {
+      startingPriceBdt: {
+        ...(query.minPrice !== undefined && { gte: query.minPrice }),
+        ...(query.maxPrice !== undefined && { lte: query.maxPrice }),
+      },
+    }),
     ...(query.minExperience !== undefined && {
       experienceYears: { gte: query.minExperience },
     }),

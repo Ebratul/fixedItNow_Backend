@@ -119,6 +119,28 @@ Errors carry a stable `code`: `503 AI_NOT_CONFIGURED`, `429 AI_RATE_LIMITED` (+ 
 
 The main API then validates the response (strict Zod: unknown fields, unknown kinds and non-relative links are rejected as `502`) and **re-reads each recommended worker from PostgreSQL** with the public visibility rule *and* the stated filters (`WorkersService.findCardsByIds`). Unknown, hidden or non-matching ids are dropped; if that changes a result list, the AI's sentence ("I found 3...") is replaced by a neutral "results changed" message.
 
+## Chat widget and the rule-based vocabulary (2026-12)
+
+- **Floating chat widget** (`frontend/src/components/assistant/chat-widget.tsx`): on every public page except
+  `/assistant` and the admin panel. It decides per visitor:
+  - signed in and `/ai/status` is available → the AI assistant above (`/ai/chat`, same hook as `/assistant`:
+    `useAssistantChat`);
+  - signed out, or no AI service → **quick search**: the message is parsed in the browser with the deterministic
+    smart-query rules (`frontend/src/lib/smart-query.ts`) and searched on the public `GET /workers`. The reply text
+    is written by code from the real result, and it offers to log in for the full assistant.
+  - Either way, every professional shown comes from the live directory.
+- **The same vocabulary in two places**, kept in step:
+  - Python `rag_agent/app/heuristics.py` (simple mode);
+  - TypeScript `frontend/src/lib/smart-query.ts` (widget quick search, and the `/workers` page, which turns
+    recognised words in `q` into filters).
+- **The vocabulary covers:**
+  - English, Banglish ("ac thik korar lok", "basa bodol", "telapoka", "rong mistri") and Bangla service words;
+  - all 64 districts and common Dhaka/Chattogram areas, mapped to their division;
+  - budgets after the number ("2k er moddhe", "1500 takar moddhe") and "bochor" for experience.
+- **Matching:** Latin words match whole words only, with an optional plural (`ac` never matches "back"). Two
+  services or two divisions in one message are not guessed.
+- **Tests:** `rag_agent/tests/test_heuristics.py` and `frontend/src/__tests__/smart-query.test.ts`.
+
 ## Authorization and privacy boundaries
 
 * The user is the **session user**. The request has no user field (strict schema) and the AI service receives only a one-way hash of the user id, for rate limiting.

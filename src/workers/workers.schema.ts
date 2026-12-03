@@ -31,6 +31,11 @@ export const searchQuerySchema = z.object({
     z.string().regex(/^[a-z0-9-]{1,50}$/, "Invalid category").optional(),
   ),
   location: z.preprocess(blankToUndefined, z.enum(DIVISIONS).optional()),
+  /** Lowest acceptable starting price (৳). Like maxPrice, it leaves out quote-only workers (no price). */
+  minPrice: z.preprocess(
+    blankToUndefined,
+    z.coerce.number().int().min(0).max(1_000_000).optional(),
+  ),
   maxPrice: z.preprocess(
     blankToUndefined,
     z.coerce.number().int().min(50).max(1_000_000).optional(),
